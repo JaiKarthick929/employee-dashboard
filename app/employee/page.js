@@ -5,26 +5,29 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import "bootstrap/dist/css/bootstrap.min.css";
 import Swal from "sweetalert2";
+import { useRouter } from "next/navigation";
+
 
 // Adjust base to match your Django server
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8000";
 
 // Employees API endpoints
 export const EMPLOYEE_LIST_URL = `${API_BASE}/api/e/employees/`;
-export const ADD_EMPLOYEE_URL = `${API_BASE}/api/e/employees/`;
+export const ADD_EMPLOYEE_URL = `${API_BASE}/api/e/employees/add/`;
 
 // Single employee fetch
 export const GET_EMPLOYEE_URL = (id) => `${API_BASE}/api/e/employees/${id}/`;
 
 // Update employee
-export const UPDATE_EMPLOYEE_URL = (id) => `${API_BASE}/api/e/employees/${id}/`;
+export const UPDATE_EMPLOYEE_URL = (id) => `${API_BASE}/api/e/employees/${id}/edit/`;
 
 
 export default function EmployeePage() {
   const searchParams = useSearchParams();
   const id = searchParams.get("id");
+  const router = useRouter();
 
-  const genderOptions = ["Male", "Female", "Other"];
+  const genderOptions = ["male", "female", "other"];
   const bloodGroups = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
   const previousExperience = ["Fresher", "Experience", "Through consultant", "Contract"];
   const salaryTypes = ["Monthly", "Daily", "Hourly"];
@@ -168,132 +171,144 @@ export default function EmployeePage() {
     "conveyance_allowance", "general_allowance", "professional_tax", "rd", "pf", "esi"
   ];
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setErrorMessage("");
-    setMissingFields([]);
+const handleSubmit = async (e) => {
+  e.preventDefault();
+  setErrorMessage("");
+  setMissingFields([]);
 
-    const missing = requiredFields.filter(
-      (field) =>
-        formData[field] === "" ||
-        formData[field] === null ||
-        typeof formData[field] === "undefined"
-    );
+  // Prepare required fields (exclude employee_photo and employee_signature if editing)
+  const required = edit_mode
+    ? requiredFields.filter(f => f !== "employee_photo" && f !== "employee_signature")
+    : requiredFields;
 
-    if (missing.length > 0) {
-      setMissingFields(missing);
-      Swal.fire({
-        icon: "warning",
-        title: "Missing Data",
-        text: "Please fill all highlighted fields.",
-        timer: 2500,
-        showConfirmButton: false,
-      });
-      return;
-    }
+  // Check for missing fields
+  const missing = required.filter(
+    (field) =>
+      formData[field] === "" ||
+      formData[field] === null ||
+      typeof formData[field] === "undefined"
+  );
 
-    const payload = new FormData();
-    Object.entries(formData).forEach(([k, v]) => {
-      if (typeof v === "boolean") payload.append(k, v ? "true" : "false");
-      else payload.append(k, v ?? "");
+  if (missing.length > 0) {
+    setMissingFields(missing);
+    Swal.fire({
+      icon: "warning",
+      title: "Missing Data",
+      text: "Please fill all highlighted fields.",
+      timer: 2500,
+      showConfirmButton: false,
     });
-try {
-  let url, method;
-
-  if (id) {
-    url = `${API_BASE}/api/e/employees/${id}/`;  // ✅ Correct DRF pattern
-    method = "PATCH";
-  } else {
-    url = `${API_BASE}/api/e/employees/`;        // ✅ List endpoint
-    method = "PATCH";
+    return;
   }
 
-  const res = await fetch(url, {
-    method,
-    body: payload,              // keep FormData
-    credentials: "include",
-    headers: {
-      Accept: "application/json",
-    },
-  });
+  try {
+    const payload = new FormData();
 
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Failed to save (${res.status}): ${text}`);
-  }
+    // Append all fields except for photo/signature if editing
+    Object.entries(formData).forEach(([key, value]) => {
+      if (edit_mode && (key === "employee_photo" || key === "employee_signature")) return;
 
-      setShowToast(true);
-      setTimeout(() => setShowToast(false), 2000);
-
-      Swal.fire({
-        icon: "success",
-        title: id ? "Employee Updated!" : "Employee Saved!",
-        text: id ? "Employee updated successfully." : "Employee saved successfully.",
-        timer: 2000,
-        showConfirmButton: false,
-      });
-
-      // Reset only if adding new
-      if (!id) {
-        setFormData((p) => ({
-          ...p,
-          employee_code: "",
-          employee_name: "",
-          date_of_birth: "",
-          gender: "",
-          blood_group: "",
-          date_of_joining: "",
-          qualification: "",
-          email: "",
-          mobile_number: "",
-          current_address: "",
-          same_as_current_address: false,
-          permanent_address: "",
-          employee_photo: null,
-          aadhaar_number: "",
-          punching_machine_code: "",
-          pan_no: "",
-          epf_no: "",
-          esi_no: "",
-          target: "",
-          employee_signature: null,
-          previous_experience: "",
-          experience_years: "",
-          reference_through: "",
-          previous_company_name: "",
-          reference_name: "",
-          account_number: "",
-          bank_name: "",
-          account_holder_name: "",
-          branch_name: "",
-          ifsc_code: "",
-          salary_type: "",
-          working_hours: "",
-          casual_leave: "",
-          sick_leave: "",
-          overtime_amount: "",
-          loss_of_pay: "",
-          permission_amount: "",
-          basic_pay: "",
-          hra: "",
-          medical_allowance: "",
-          conveyance_allowance: "",
-          general_allowance: "",
-          professional_tax: "",
-          rd: "",
-          pf: "",
-          esi: "",
-          is_employee_salary: false,
-          net_salary: "",
-        }));
-        setPhotoPreview(null);
-        setSignaturePreview(null);
+      if (typeof value === "boolean") {
+        payload.append(key, value ? "true" : "false");
+      } else if (value !== null && value !== undefined) {
+        payload.append(key, value);
       }
-    } catch (err) {
-      console.error(err);
-      setErrorMessage(err.message);
+    });
+
+    const url = edit_mode
+      ? `${API_BASE}/api/e/employees/${id}/edit/`
+      : `${API_BASE}/api/e/employees/add/`;
+
+    const method = edit_mode ? "PATCH" : "POST";
+
+    const res = await fetch(url, {
+      method,
+      body: payload,
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Failed to save (${res.status}): ${text}`);
     }
-  };
+
+    Swal.fire({
+      icon: "success",
+      title: edit_mode ? "Employee Updated!" : "Employee Saved!",
+      text: edit_mode
+        ? "Employee updated successfully."
+        : "Employee saved successfully.",
+      timer: 2000,
+      showConfirmButton: false,
+    }).then(() => {
+      router.push("/employee/list"); // Redirect to employee list after success
+    });
+
+    // Reset form only on new employee creation
+    if (!edit_mode) {
+      setFormData({
+        employee_code: "",
+        employee_name: "",
+        email: "",
+        mobile_number: "",
+        date_of_birth: "",
+        gender: "",
+        blood_group: "",
+        date_of_joining: "",
+        qualification: "",
+        current_address: "",
+        same_as_current_address: false,
+        permanent_address: "",
+        employee_photo: null,
+        aadhaar_number: "",
+        punching_machine_code: "",
+        pan_no: "",
+        epf_no: "",
+        esi_no: "",
+        target: "",
+        employee_signature: null,
+        previous_experience: "",
+        experience_years: "",
+        reference_through: "",
+        previous_company_name: "",
+        reference_name: "",
+        account_number: "",
+        bank_name: "",
+        account_holder_name: "",
+        branch_name: "",
+        ifsc_code: "",
+        salary_type: "",
+        working_hours: "",
+        casual_leave: "",
+        sick_leave: "",
+        overtime_amount: "",
+        loss_of_pay: "",
+        permission_amount: "",
+        basic_pay: "",
+        hra: "",
+        medical_allowance: "",
+        conveyance_allowance: "",
+        general_allowance: "",
+        professional_tax: "",
+        rd: "",
+        pf: "",
+        esi: "",
+        is_employee_salary: false,
+        net_salary: "",
+      });
+      setPhotoPreview(null);
+      setSignaturePreview(null);
+    }
+
+  } catch (err) {
+    console.error(err);
+    setErrorMessage(err.message);
+    Swal.fire("Error", err.message, "error");
+  }
+};
+
+
 
   const handleReset = () => {
     setFormData((p) => ({
@@ -419,16 +434,14 @@ useEffect(() => {
       }));
 
       // Preview URLs (string URLs from API are fine)
-      setPhotoPreview(data.employee_photo || data.employee_photo_url || null);
-      setSignaturePreview(data.employee_signature || data.employee_signature_url || null);
+      setPhotoPreview(data.employee_photo_url || null);
+      setSignaturePreview(data.employee_signature_url || null);
     } catch (err) {
       console.error(err);
       Swal.fire("Error", err.message || "Failed to load employee data.", "error");
     }
   })();
 }, [id]);
-
-
 
 
   // ----- UI -----
@@ -630,23 +643,23 @@ useEffect(() => {
                   </div>
 
                   <div className="mb-3 ms-3">
-                    <label className="form-label">Employee Photo</label>
-                    <input
-                      className={`form-control${missingFields.includes("employee_photo") ? " input-missing" : ""}`}
-                      name="employee_photo"
-                      onChange={handleChange}
-                      type="file"
-                      accept="image/*"
-                    />
-                    {photoPreview && (
-                      <img
-                        id="photoPreview"
-                        src={photoPreview}
-                        alt="Image Preview"
-                        style={{ maxWidth: 150, maxHeight: 150, display: "block", marginTop: 10 }}
-                      />
-                    )}
-                  </div>
+  <label className="form-label">Employee Photo</label>
+  <input
+    className="form-control"
+    name="employee_photo"
+    onChange={handleChange}
+    type="file"
+    accept="image/*"
+  />
+  {photoPreview && (
+    <img
+      id="photoPreview"
+      src={photoPreview}
+      alt="Photo Preview"
+      style={{ maxWidth: 150, maxHeight: 150, display: "block", marginTop: 10 }}
+    />
+  )}
+</div>
                 </div>
 
                 {/* Column 3 */}
@@ -719,23 +732,24 @@ useEffect(() => {
                   </div>
 
                   <div className="mb-3 ms-3">
-                    <label className="form-label">Employee Signature</label>
-                    <input
-                      className={`form-control${missingFields.includes("employee_signature") ? " input-missing" : ""}`}
-                      name="employee_signature"
-                      onChange={handleChange}
-                      type="file"
-                      accept="image/*"
-                    />
-                    {signaturePreview && (
-                      <img
-                        id="signaturePreview"
-                        src={signaturePreview}
-                        alt="Signature Preview"
-                        style={{ maxWidth: 150, maxHeight: 150, display: "block", marginTop: 10 }}
-                      />
-                    )}
-                  </div>
+  <label className="form-label">Employee Signature</label>
+  <input
+    className="form-control"
+    name="employee_signature"
+    onChange={handleChange}
+    type="file"
+    accept="image/*"
+  />
+  {signaturePreview && (
+    <img
+      id="signaturePreview"
+      src={signaturePreview}
+      alt="Signature Preview"
+      style={{ maxWidth: 150, maxHeight: 150, display: "block", marginTop: 10 }}
+    />
+  )}
+</div>
+
                 </div>
               </div>
             </div>

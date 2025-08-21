@@ -94,54 +94,55 @@ export default function EmployeeList() {
     }
   }
 
-  async function toggleStatus(emp) {
-    const csrf = getCookie("csrftoken");
-    const newStatus = !emp.is_active;
-    try {
-      const res = await fetch(TOGGLE_STATUS_URL(emp.id), {
-  method: "POST",
-  headers: { "Content-Type": "application/json", ...(csrf ? { "X-CSRFToken": csrf } : {}), Accept: "application/json" },
-  credentials: "include",
-  body: JSON.stringify({ new_status: !emp.is_active }),
-});
-      if (!res.ok) throw new Error(`Failed to toggle status (${res.status})`);
-      setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, is_active: newStatus } : e));
-      showToast(newStatus ? "Status changed to Active" : "Status changed to Inactive", newStatus ? "success" : "error");
-    } catch (err) {
-      console.error(err);
-      showToast("Failed to change status", "error");
-    }
-  }
-
-  async function saveEmployee(id, payload) {
-  const csrf = (typeof document !== "undefined" && document.cookie.match(/(?:^|;)\s*csrftoken=([^;]+)/))?.[1];
-
-  const url = id ? UPDATE_EMPLOYEE_URL(id) : ADD_EMPLOYEE_URL;
-  const method = id ? "PATCH" : "POST";
+async function toggleStatus(emp) {
+  const csrf = getCookie("csrftoken");
+  const newStatus = !emp.is_active;
 
   try {
-    const res = await fetch(url, {
-      method,
-      body: payload, // keep FormData; do NOT set Content-Type
-      credentials: "include",
+    const res = await fetch(TOGGLE_STATUS_URL(emp.id), {
+      method: "PATCH", // PATCH is required by your DRF view
       headers: {
-        ...(csrf ? { "X-CSRFToken": decodeURIComponent(csrf) } : {}),
+        "Content-Type": "application/json",
+        ...(csrf ? { "X-CSRFToken": csrf } : {}),
         Accept: "application/json",
       },
+      credentials: "include",
+      body: JSON.stringify({ is_active: newStatus }), // matches your backend
     });
 
-    if (!res.ok) {
-      throw new Error(`HTTP error! status: ${res.status}`);
-    }
+    if (!res.ok) throw new Error(`Failed to toggle status (${res.status})`);
 
     const data = await res.json();
-    return data; // success response
-  } catch (error) {
-    console.error("Error saving employee:", error);
-    throw error;
+
+    setEmployees(prev =>
+      prev.map(e => (e.id === emp.id ? { ...e, is_active: data.is_active } : e))
+    );
+
+    showToast(
+      data.is_active ? "Status changed to Active" : "Status changed to Inactive",
+      "success"
+    );
+  } catch (err) {
+    console.error(err);
+    showToast("Failed to change status", "error");
   }
 }
 
+
+    async function fetchEmployee(id) {
+    const url = `${API_ROOT}/employee/employees/${id}/edit/`; // matches your urls.py
+    try {
+      const res = await fetch(url, { credentials: "include", headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error(`Failed to fetch employee (${res.status})`);
+      const data = await res.json();
+      setFormData(prev => ({ ...prev, ...data }));
+      setPhotoPreview(data.employee_photo || null);
+      setSignaturePreview(data.employee_signature || null);
+    } catch (err) {
+      console.error(err);
+      Swal.fire("Error", err.message || "Failed to fetch employee", "error");
+    }
+  }
 
 
   async function openDeleteModal(emp) {
@@ -241,13 +242,111 @@ nav[aria-label="Sidebar navigation"] {
         .status-badge { font-size: 12px; padding: 6px 10px; border-radius: 12px; color: white; font-weight: 600; background-color: #28a745; }
         .status-badge.inactive { background-color: #ff2c6b; }
         .action-icons a { display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:6px; margin-right:6px; text-decoration:none; }
-        .action-icons a.edit { background: #e8f8ee; border: 1px solid #d1efd8; color: #28a745; }
-        .action-icons a.view-user { background: #fff0f6; border: 1px solid #ffd7e3; color: #ff2c6b; }
+        .action-icons a.edit { color: #28a745; }
+        .action-icons a.view-user { color: #ff2c6b; }
         .action-icons a.delete { background: transparent; color: #dc3545; }
         .employee-small { color: #9aa7b2; font-size: 13px; line-height: 1.2; }
         @media (max-width: 768px) { .container { margin-left: 0; padding: 12px; } }
-        .pagination-buttons button { margin-right: 4px; padding: 4px 10px; border: 1px solid #e1e5ea; background: #fff; border-radius: 4px; }
-        .pagination-buttons button.active { background: #0d6efd; color: #fff; border-color: #0d6efd; }
+        .pagination {
+          margin-top: 15px;
+          margin-left: 15px;
+        }
+        .pagination-buttons {
+          display: flex;
+          justify-content: end;
+          margin-right: 15px;
+
+        }
+        .pagination-buttons button {
+          padding: 5px 10px;
+          border-collapse: collapse;
+          border: 1px solid #ddd;
+          background-color: white;
+          color: #f97316;
+          cursor: pointer;
+        }
+        .pagination-buttons button.active {
+          background-color: #f97316;
+          color: white;
+          border-color: #f97316;
+        }
+        /* Table Container */
+.table-responsive {
+  margin-top: 20px;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  font-size: 0.85rem; /* Reduced font size */
+}
+
+.table th {
+  background-color: #f5f5f5;
+  font-weight: 600;
+  text-align: center;
+  vertical-align: middle;
+  padding: 10px;
+  font-size: 0.85rem;
+  color: #333;
+}
+
+.table td {
+  background-color: #fff;
+  padding: 8px;
+  vertical-align: middle;
+  text-align: start;
+  font-size: 0.825rem;
+  color: #000000ff;
+  border-top: none;
+}
+
+/* Row Hover Effect */
+.table tbody tr:hover {
+  background-color: #f1f7ff;
+  transition: background-color 0.2s ease-in-out;
+}
+
+/* Employee Small Info */
+.employee-small {
+  font-size: 0.75rem;
+  color: #888;
+  line-height: 1.2;
+}
+
+/* Status Badge */
+.status-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #fff;
+  background-color: #ff8800ff; /* Green for active */
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.status-badge.inactive {
+  background-color: #e71158ff; /* Red for inactive */
+}
+
+/* Action Icons */
+.action-icons a {
+  color: #555;
+  margin-right: 8px;
+  font-size: 0.9rem;
+  transition: color 0.2s;
+}
+
+/* Checkboxes */
+.form-check-label {
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.form-check-input {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
       `}</style>
 
       {/* top navigation (small) */}
